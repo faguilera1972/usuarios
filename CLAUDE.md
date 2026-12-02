@@ -13,9 +13,16 @@ Use the Maven wrapper (`./mvnw` in bash, `.\mvnw.cmd` in PowerShell).
 - Build/compile: `./mvnw -DskipTests compile`
 - Run: `./mvnw spring-boot:run` (needs PostgreSQL up; serves on port 8080)
 - All tests: `./mvnw test`
-- Single test: `./mvnw test -Dtest=UsuariosApplicationTests#contextLoads`
+- Single test: `./mvnw test -Dtest=UsuarioDomainValidationTest` (or `-Dtest=Clase#metodo`)
 
-The only test (`UsuariosApplicationTests`) currently has `@SpringBootTest` and `@Test` commented out, so `mvn test` runs nothing meaningful. Re-enabling it requires a reachable database.
+`UsuarioDomainValidationTest` is a plain JUnit test and needs no database. `UsuariosApplicationTests` has `@SpringBootTest` and `@Test` commented out; re-enabling it requires a reachable database.
+
+## API
+
+- `GET /usuarios/{id}` → `200` with `UsuarioResponse`, or `404` if the id doesn't exist.
+- `POST /usuarios` (JSON body `UsuarioCreateRequest`: `nombre`, `correoElectronico`, `password`) → `201` with `Location` header and `UsuarioResponse`; `400` on validation errors; `409` if the email already exists.
+
+On Windows PowerShell use `curl.exe`, not `curl` (which is an alias of `Invoke-WebRequest`), and escape the quotes inside the JSON body.
 
 ## Architecture
 
@@ -23,18 +30,30 @@ Layered flow, each layer in its own package:
 
 `controller` → `service` (interface) / `service.impl` → `datasource` → `repository` (Spring Data JPA) → `entities`
 
-- **Two models per user:** `entities/UsuarioEntity` (JPA, mutable, Lombok getters/setters, table `usuarios`) and `domain/UsuarioDomain` (immutable record with Lombok `@Builder`). Controllers and services only see `UsuarioDomain`; `UsuarioEntity` must not leak out of `datasource`/`repository`.
-- **`datasource/UsuarioDataSource`** is a `@Repository` adapter that wraps `UsuarioRepository` and converts entities to domain objects with the mapper. It returns `null` when nothing is found; the service layer turns that into an exception.
-- **`mapping/UsuarioMapper`** is a MapStruct interface (`componentModel = "spring"`) that maps both directions plus lists. The implementation is generated into `target/generated-sources/annotations` at compile time.
-- **Errors:** services throw `exception/UsuarioNotFoundException`; `exception/GlobalExceptionHandler` (`@RestControllerAdvice`) converts it to an RFC 7807 `ProblemDetail` with HTTP 404.
+- **Three models per user:**
+  - `entities/UsuarioEntity`: JPA, mutable, Lombok getters/setters, table `usuarios`.
+  - `domain/UsuarioDomain`: immutable record with Lombok `@Builder` and Bean Validation annotations (`@NotBlank` on `nombre`/`password`, `@NotBlank` + `@Email` on `correoElectronico`).
+  - `dto/UsuarioCreateRequest` (input, validated with `@Valid` in the controller) and `dto/UsuarioResponse` (output, **without `password`**).
+  - Services only see `UsuarioDomain`; `UsuarioEntity` must not leak out of `datasource`/`repository`. Controllers never return `UsuarioDomain` directly, always `UsuarioResponse`.
+- **`datasource/UsuarioDataSource`** is a `@Repository` adapter that wraps `UsuarioRepository` and converts entities to domain objects with the mapper. `getUsuarioById` returns `null` when nothing is found; the service layer turns that into an exception.
+- **`mapping/UsuarioMapper`** is a MapStruct interface (`componentModel = "spring"`) mapping entity ↔ domain (plus lists), `UsuarioCreateRequest` → domain (ignores `id` and `fechaRegistro`) and domain → `UsuarioResponse`. The implementation is generated into `target/generated-sources/annotations` at compile time.
+- **Creation flow (`UsuarioServiceImpl.crearUsuario`):** the service class is `@Validated` and the `UsuarioService` interface declares `crearUsuario(@Valid UsuarioDomain)`, so the domain is validated a second time on entry (validation annotations on parameters must live on the interface, not be redeclared in the impl). Then it rejects duplicate emails, hashes the password with the `PasswordEncoder`, sets `fechaRegistro = Instant.now()` (the entity's `@ColumnDefault` only applies to generated DDL) and saves.
+- **Password hashing:** `config/SecurityConfig` exposes a `BCryptPasswordEncoder` bean. Only `spring-security-crypto` is on the classpath, not the full Spring Security starter, so no endpoint is protected and there is no login yet.
+- **Errors:** `exception/GlobalExceptionHandler` (`@RestControllerAdvice`) returns RFC 7807 `ProblemDetail` bodies:
+  - `UsuarioNotFoundException` → 404
+  - `CorreoDuplicadoException` → 409
+  - `MethodArgumentNotValidException` (request body) and `ConstraintViolationException` (service/domain) → 400, with an `errores` map of field → message.
 
 ## Build gotchas
 
 - Lombok and MapStruct must both run as annotation processors. The `maven-compiler-plugin` config in `pom.xml` lists `lombok`, `lombok-mapstruct-binding` and `mapstruct-processor` in `annotationProcessorPaths`, in both the compile and testCompile executions. Keep that order and keep both executions in sync when changing it, or mappers will see no Lombok getters/builders.
-- Spring Boot 4 renamed the web starter: use `spring-boot-starter-webmvc`, not `spring-boot-starter-web`. Without a web starter the app starts and exits immediately with no Tomcat.
+- Spring Boot 4 renamed the web starter: use `spring-boot-starter-webmvc`, not `spring-boot-starter-web`. Without a web starter the app starts and exits immediately with no Tomcat. Do not add a bare `spring-web` dependency with an explicit old version.
+- Bean Validation needs `spring-boot-starter-validation`; without it `@Valid`/`@Validated` are silently ignored.
 
-## Configuration
+## Configuration and database
 
-`src/main/resources/application.properties` points at a local PostgreSQL database named `emporio` (the project's former name) with credentials in plain text. Treat the file as holding local-dev values only; don't commit real credentials. Schema is not auto-created (no `ddl-auto` set), so the `usuarios` table must already exist with columns `id_usuario`, `nombre`, `correo_electronico`, `password`, `fecha_registro`.
+`src/main/resources/application.properties` points at a local PostgreSQL database named `emporio` (the project's former name) with credentials in plain text. Treat the file as holding local-dev values only; don't commit real credentials.
 
-`UsuarioEntity.password` is stored and passed through as plain text with `length = 20`; there is no hashing yet.
+The schema is not auto-created (no `ddl-auto` set) and Hibernate does not alter existing columns, so the `usuarios` table must already exist with columns `id_usuario`, `nombre`, `correo_electronico`, `password`, `fecha_registro`. Because passwords are BCrypt hashes (60 chars), the `password` column must be at least `varchar(60)`; `UsuarioEntity` declares `length = 60`, so an existing table created with `varchar(20)` needs `ALTER TABLE usuarios ALTER COLUMN password TYPE varchar(60);`. BCrypt only uses the first 72 bytes, hence the 72-char maximum in `UsuarioCreateRequest`. Rows created before hashing was added hold plaintext passwords.
+
+Email uniqueness is enforced only in the service (`existsByCorreoElectronico`); there is no unique constraint in the database.
