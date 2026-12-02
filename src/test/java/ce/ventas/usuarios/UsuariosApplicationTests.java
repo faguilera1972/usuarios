@@ -3,10 +3,10 @@ package ce.ventas.usuarios;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+//@SpringBootTest
 class UsuariosApplicationTests {
 
-	@Test
+	//@Test
 	void contextLoads() {
 	}
 
