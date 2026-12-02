@@ -19,4 +19,12 @@ public class UsuarioDataSource {
                 .orElse(null);
     }
 
+    public boolean existsByCorreoElectronico(String correoElectronico) {
+        return usuarioRepository.existsByCorreoElectronico(correoElectronico);
+    }
+
+    public UsuarioDomain save(UsuarioDomain usuario) {
+        return usuarioMapper.toDomain(usuarioRepository.save(usuarioMapper.toEntity(usuario)));
+    }
+
 }

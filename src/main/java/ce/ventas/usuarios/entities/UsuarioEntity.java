@@ -23,7 +23,7 @@ public class UsuarioEntity {
     @Column(name = "correo_electronico", nullable = false, length = 100)
     private String correoElectronico;
 
-    @Column(name = "password", nullable = false, length = 20)
+    @Column(name = "password", nullable = false, length = 60)
     private String password;
 
     @ColumnDefault("CURRENT_TIMESTAMP")

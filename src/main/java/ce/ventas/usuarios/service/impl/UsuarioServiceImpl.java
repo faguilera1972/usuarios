@@ -2,16 +2,21 @@ package ce.ventas.usuarios.service.impl;
 
 import ce.ventas.usuarios.datasource.UsuarioDataSource;
 import ce.ventas.usuarios.domain.UsuarioDomain;
+import ce.ventas.usuarios.exception.CorreoDuplicadoException;
 import ce.ventas.usuarios.exception.UsuarioNotFoundException;
 import ce.ventas.usuarios.service.UsuarioService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
 public class UsuarioServiceImpl implements UsuarioService {
 
     private final UsuarioDataSource usuarioDataSource;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public UsuarioDomain getUsuarioById(Integer id) {
@@ -20,5 +25,19 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new UsuarioNotFoundException(id);
         }
         return usuario;
+    }
+
+    @Override
+    public UsuarioDomain crearUsuario(UsuarioDomain usuario) {
+        if (usuarioDataSource.existsByCorreoElectronico(usuario.correoElectronico())) {
+            throw new CorreoDuplicadoException(usuario.correoElectronico());
+        }
+        UsuarioDomain nuevo = UsuarioDomain.builder()
+                .nombre(usuario.nombre())
+                .correoElectronico(usuario.correoElectronico())
+                .password(passwordEncoder.encode(usuario.password()))
+                .fechaRegistro(Instant.now())
+                .build();
+        return usuarioDataSource.save(nuevo);
     }
 }
