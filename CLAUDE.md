@@ -20,6 +20,7 @@ Use the Maven wrapper (`./mvnw` in bash, `.\mvnw.cmd` in PowerShell).
 ## API
 
 - `GET /usuarios/{id}` → `200` with `UsuarioResponse`, or `404` if the id doesn't exist.
+- `GET /usuarios?nombre=<texto>` → `200` with a `List<UsuarioResponse>` of users whose name contains the text (case-insensitive, ordered by name, `[]` when nothing matches). `nombre` is required and must not be blank, otherwise `400`. Not paginated.
 - `POST /usuarios` (JSON body `UsuarioCreateRequest`: `nombre`, `correoElectronico`, `password`) → `201` with `Location` header and `UsuarioResponse`; `400` on validation errors; `409` if the email already exists.
 
 On Windows PowerShell use `curl.exe`, not `curl` (which is an alias of `Invoke-WebRequest`), and escape the quotes inside the JSON body.
@@ -38,11 +39,14 @@ Layered flow, each layer in its own package:
 - **`datasource/UsuarioDataSource`** is a `@Repository` adapter that wraps `UsuarioRepository` and converts entities to domain objects with the mapper. `getUsuarioById` returns `null` when nothing is found; the service layer turns that into an exception.
 - **`mapping/UsuarioMapper`** is a MapStruct interface (`componentModel = "spring"`) mapping entity ↔ domain (plus lists), `UsuarioCreateRequest` → domain (ignores `id` and `fechaRegistro`) and domain → `UsuarioResponse`. The implementation is generated into `target/generated-sources/annotations` at compile time.
 - **Creation flow (`UsuarioServiceImpl.crearUsuario`):** the service class is `@Validated` and the `UsuarioService` interface declares `crearUsuario(@Valid UsuarioDomain)`, so the domain is validated a second time on entry (validation annotations on parameters must live on the interface, not be redeclared in the impl). Then it rejects duplicate emails, hashes the password with the `PasswordEncoder`, sets `fechaRegistro = Instant.now()` (the entity's `@ColumnDefault` only applies to generated DDL) and saves.
+- **Search by name:** `UsuarioRepository.findByNombreContainingIgnoreCaseOrderByNombreAsc` is a derived query; Spring Data escapes `%` and `_` in the argument, so they match literally. The service trims the text before searching. Controller parameter constraints (`@RequestParam @NotBlank`) rely on Spring's built-in method validation, so the controller must not be annotated with `@Validated`.
 - **Password hashing:** `config/SecurityConfig` exposes a `BCryptPasswordEncoder` bean. Only `spring-security-crypto` is on the classpath, not the full Spring Security starter, so no endpoint is protected and there is no login yet.
 - **Errors:** `exception/GlobalExceptionHandler` (`@RestControllerAdvice`) returns RFC 7807 `ProblemDetail` bodies:
   - `UsuarioNotFoundException` → 404
   - `CorreoDuplicadoException` → 409
-  - `MethodArgumentNotValidException` (request body) and `ConstraintViolationException` (service/domain) → 400, with an `errores` map of field → message.
+  - `MethodArgumentNotValidException` (request body), `ConstraintViolationException` (service/domain) and `HandlerMethodValidationException` (constraints on `@RequestParam`) → 400, with an `errores` map of field → message.
+  - `MissingServletRequestParameterException` → 400 without `errores`.
+  - Without these handlers Spring's default error body (not `ProblemDetail`) would be returned, so add a handler when introducing a new kind of request validation.
 
 ## Build gotchas
 
@@ -56,4 +60,4 @@ Layered flow, each layer in its own package:
 
 The schema is not auto-created (no `ddl-auto` set) and Hibernate does not alter existing columns, so the `usuarios` table must already exist with columns `id_usuario`, `nombre`, `correo_electronico`, `password`, `fecha_registro`. Because passwords are BCrypt hashes (60 chars), the `password` column must be at least `varchar(60)`; `UsuarioEntity` declares `length = 60`, so an existing table created with `varchar(20)` needs `ALTER TABLE usuarios ALTER COLUMN password TYPE varchar(60);`. BCrypt only uses the first 72 bytes, hence the 72-char maximum in `UsuarioCreateRequest`. Rows created before hashing was added hold plaintext passwords.
 
-Email uniqueness is enforced only in the service (`existsByCorreoElectronico`); there is no unique constraint in the database.
+Email uniqueness is checked in the service (`existsByCorreoElectronico`) and also backed by a unique constraint on `correo_electronico` in the database (`usuarios_correo_electronico_key`). Two concurrent requests with the same email can pass the service check, and the loser then fails with a `DataIntegrityViolationException` that is not handled (it would surface as a 500).

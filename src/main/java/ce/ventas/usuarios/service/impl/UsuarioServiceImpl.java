@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
+import java.util.List;
 
 @Service
 @Validated
@@ -30,6 +31,11 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
+    public List<UsuarioDomain> buscarPorNombre(String nombre) {
+        return usuarioDataSource.buscarPorNombre(nombre.trim());
+    }
+
+    @Override
     public UsuarioDomain crearUsuario(UsuarioDomain usuario) {
         if (usuarioDataSource.existsByCorreoElectronico(usuario.correoElectronico())) {
             throw new CorreoDuplicadoException(usuario.correoElectronico());
@@ -42,4 +48,5 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .build();
         return usuarioDataSource.save(nuevo);
     }
+
 }

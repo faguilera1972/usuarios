@@ -25,4 +25,6 @@ public interface UsuarioMapper {
     UsuarioDomain toDomain(UsuarioCreateRequest request);
 
     UsuarioResponse toResponse(UsuarioDomain domain);
+
+    List<UsuarioResponse> toResponseList(List<UsuarioDomain> domains);
 }

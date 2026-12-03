@@ -6,6 +6,8 @@ import ce.ventas.usuarios.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
+
 @Repository
 @RequiredArgsConstructor
 public class UsuarioDataSource {
@@ -17,6 +19,11 @@ public class UsuarioDataSource {
         return usuarioRepository.findById(id)
                 .map(usuarioMapper::toDomain)
                 .orElse(null);
+    }
+
+    public List<UsuarioDomain> buscarPorNombre(String nombre) {
+        return usuarioMapper.toDomainList(
+                usuarioRepository.findByNombreContainingIgnoreCaseOrderByNombreAsc(nombre));
     }
 
     public boolean existsByCorreoElectronico(String correoElectronico) {
