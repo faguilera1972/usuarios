@@ -36,6 +36,32 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
+    public UsuarioDomain actualizarUsuario(Integer id, UsuarioDomain cambios) {
+        UsuarioDomain actual = getUsuarioById(id);
+        if (usuarioDataSource.existsByCorreoElectronicoAndIdNot(cambios.correoElectronico(), id)) {
+            throw new CorreoDuplicadoException(cambios.correoElectronico());
+        }
+        UsuarioDomain actualizado = UsuarioDomain.builder()
+                .id(actual.id())
+                .nombre(cambios.nombre())
+                .correoElectronico(cambios.correoElectronico())
+                .password(cambios.password() != null
+                        ? passwordEncoder.encode(cambios.password())
+                        : actual.password())
+                .fechaRegistro(actual.fechaRegistro())
+                .build();
+        return usuarioDataSource.save(actualizado);
+    }
+
+    @Override
+    public void eliminarUsuario(Integer id) {
+        if (!usuarioDataSource.existsById(id)) {
+            throw new UsuarioNotFoundException(id);
+        }
+        usuarioDataSource.deleteById(id);
+    }
+
+    @Override
     public UsuarioDomain crearUsuario(UsuarioDomain usuario) {
         if (usuarioDataSource.existsByCorreoElectronico(usuario.correoElectronico())) {
             throw new CorreoDuplicadoException(usuario.correoElectronico());

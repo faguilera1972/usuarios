@@ -30,6 +30,18 @@ public class UsuarioDataSource {
         return usuarioRepository.existsByCorreoElectronico(correoElectronico);
     }
 
+    public boolean existsByCorreoElectronicoAndIdNot(String correoElectronico, Integer id) {
+        return usuarioRepository.existsByCorreoElectronicoAndIdNot(correoElectronico, id);
+    }
+
+    public boolean existsById(Integer id) {
+        return usuarioRepository.existsById(id);
+    }
+
+    public void deleteById(Integer id) {
+        usuarioRepository.deleteById(id);
+    }
+
     public UsuarioDomain save(UsuarioDomain usuario) {
         return usuarioMapper.toDomain(usuarioRepository.save(usuarioMapper.toEntity(usuario)));
     }

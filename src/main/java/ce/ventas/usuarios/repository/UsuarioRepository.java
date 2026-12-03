@@ -11,5 +11,7 @@ public interface UsuarioRepository extends JpaRepository<UsuarioEntity, Integer>
 
     boolean existsByCorreoElectronico(String correoElectronico);
 
+    boolean existsByCorreoElectronicoAndIdNot(String correoElectronico, Integer id);
+
     List<UsuarioEntity> findByNombreContainingIgnoreCaseOrderByNombreAsc(String nombre);
 }

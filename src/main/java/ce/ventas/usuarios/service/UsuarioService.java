@@ -13,4 +13,11 @@ public interface UsuarioService {
 
     List<UsuarioDomain> buscarPorNombre(String nombre);
 
+    /**
+     * Actualiza nombre y correo del usuario; la contraseña solo se cambia si {@code cambios.password()} no es nula.
+     */
+    UsuarioDomain actualizarUsuario(Integer id, UsuarioDomain cambios);
+
+    void eliminarUsuario(Integer id);
+
 }
