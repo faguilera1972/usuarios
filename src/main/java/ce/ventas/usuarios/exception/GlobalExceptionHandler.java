@@ -22,6 +22,13 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(CredencialesInvalidasException.class)
+    public ProblemDetail handleCredencialesInvalidas(CredencialesInvalidasException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        problem.setTitle("Credenciales inválidas");
+        return problem;
+    }
+
     @ExceptionHandler(CorreoDuplicadoException.class)
     public ProblemDetail handleCorreoDuplicado(CorreoDuplicadoException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

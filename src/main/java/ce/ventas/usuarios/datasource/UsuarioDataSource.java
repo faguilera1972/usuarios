@@ -21,6 +21,12 @@ public class UsuarioDataSource {
                 .orElse(null);
     }
 
+    public UsuarioDomain getUsuarioByCorreoElectronico(String correoElectronico) {
+        return usuarioRepository.findByCorreoElectronico(correoElectronico)
+                .map(usuarioMapper::toDomain)
+                .orElse(null);
+    }
+
     public List<UsuarioDomain> buscarPorNombre(String nombre) {
         return usuarioMapper.toDomainList(
                 usuarioRepository.findByNombreContainingIgnoreCaseOrderByNombreAsc(nombre));
