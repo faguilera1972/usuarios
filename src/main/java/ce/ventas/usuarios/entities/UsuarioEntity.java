@@ -10,8 +10,8 @@ import java.time.Instant;
 @Getter
 @Setter
 @Entity
-@Table(name = "usuarios")
-public class Usuario {
+@Table(name = "usuarios", schema = "public")
+public class UsuarioEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_usuario", nullable = false)
@@ -23,7 +23,7 @@ public class Usuario {
     @Column(name = "correo_electronico", nullable = false, length = 100)
     private String correoElectronico;
 
-    @Column(name = "password", nullable = false, length = 20)
+    @Column(name = "password", nullable = false, length = 60)
     private String password;
 
     @ColumnDefault("CURRENT_TIMESTAMP")
