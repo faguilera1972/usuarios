@@ -21,7 +21,7 @@ import java.util.Date;
 @Component
 public class JwtService {
 
-    static final String EMISOR = "usuarios";
+    public static final String EMISOR = "usuarios";
     private static final int SECRETO_MIN_BYTES = 32;
 
     private final byte[] secreto;
