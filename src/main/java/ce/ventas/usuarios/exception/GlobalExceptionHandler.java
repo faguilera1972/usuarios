@@ -3,17 +3,24 @@ package ce.ventas.usuarios.exception;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
-import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.Comparator;
+import java.util.List;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Comparator<ErrorCampo> POR_CAMPO_Y_MENSAJE =
+            Comparator.comparing(ErrorCampo::campo, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(ErrorCampo::mensaje, Comparator.nullsLast(Comparator.naturalOrder()));
 
     @ExceptionHandler(UsuarioNotFoundException.class)
     public ProblemDetail handleUsuarioNotFound(UsuarioNotFoundException ex) {
@@ -36,48 +43,69 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ProblemDetail handleConstraintViolation(ConstraintViolationException ex) {
-        Map<String, String> errores = new LinkedHashMap<>();
-        ex.getConstraintViolations().forEach(v -> {
-            String ruta = v.getPropertyPath().toString();
-            errores.putIfAbsent(ruta.substring(ruta.lastIndexOf('.') + 1), v.getMessage());
-        });
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos inválidos");
-        problem.setTitle("Error de validación");
-        problem.setProperty("errores", errores);
-        return problem;
+    /** Validación del cuerpo de la petición (@Valid @RequestBody). */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
+        List<ErrorCampo> errores = ex.getBindingResult().getAllErrors().stream()
+                .map(e -> new ErrorCampo(
+                        e instanceof FieldError f ? f.getField() : e.getObjectName(),
+                        e.getDefaultMessage()))
+                .toList();
+        return problemaDeValidacion(errores);
     }
 
+    /** Validación del servicio o del dominio (@Valid en un método de servicio). */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ProblemDetail handleConstraintViolation(ConstraintViolationException ex) {
+        List<ErrorCampo> errores = ex.getConstraintViolations().stream()
+                .map(v -> {
+                    String ruta = v.getPropertyPath().toString();
+                    return new ErrorCampo(ruta.substring(ruta.lastIndexOf('.') + 1), v.getMessage());
+                })
+                .toList();
+        return problemaDeValidacion(errores);
+    }
+
+    /** Restricciones sobre parámetros (@RequestParam @NotBlank, etc.). */
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ProblemDetail handleParametroInvalido(HandlerMethodValidationException ex) {
-        Map<String, String> errores = new LinkedHashMap<>();
-        ex.getParameterValidationResults().forEach(r -> {
-            String campo = r.getMethodParameter().getParameterName();
-            r.getResolvableErrors().forEach(e -> errores.putIfAbsent(campo, e.getDefaultMessage()));
-        });
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos inválidos");
-        problem.setTitle("Error de validación");
-        problem.setProperty("errores", errores);
-        return problem;
+        List<ErrorCampo> errores = ex.getParameterValidationResults().stream()
+                .flatMap(r -> r.getResolvableErrors().stream()
+                        .map(e -> new ErrorCampo(r.getMethodParameter().getParameterName(), e.getDefaultMessage())))
+                .toList();
+        return problemaDeValidacion(errores);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ProblemDetail handleParametroFaltante(MissingServletRequestParameterException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-                "Falta el parámetro obligatorio '" + ex.getParameterName() + "'");
-        problem.setTitle("Error de validación");
-        return problem;
+        return problemaDeValidacion(List.of(
+                new ErrorCampo(ex.getParameterName(), "es un parámetro obligatorio")));
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
-        Map<String, String> errores = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors()
-                .forEach(e -> errores.putIfAbsent(e.getField(), e.getDefaultMessage()));
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Datos inválidos");
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTipoIncorrecto(MethodArgumentTypeMismatchException ex) {
+        return problemaDeValidacion(List.of(
+                new ErrorCampo(ex.getName(), "el valor '" + ex.getValue() + "' no tiene el formato esperado")));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleCuerpoIlegible(HttpMessageNotReadableException ex) {
+        return problemaDeValidacion(List.of(
+                new ErrorCampo("cuerpo", "el cuerpo de la petición falta o no es un JSON válido")));
+    }
+
+    /**
+     * Construye el 400 con todos los errores juntos, ordenados por campo, para que quien consume
+     * la API vea de una vez todo lo que debe corregir.
+     */
+    private ProblemDetail problemaDeValidacion(List<ErrorCampo> errores) {
+        List<ErrorCampo> ordenados = errores.stream().sorted(POR_CAMPO_Y_MENSAJE).toList();
+        String detalle = ordenados.size() == 1
+                ? "La solicitud tiene 1 error"
+                : "La solicitud tiene " + ordenados.size() + " errores";
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detalle);
         problem.setTitle("Error de validación");
-        problem.setProperty("errores", errores);
+        problem.setProperty("errores", ordenados);
         return problem;
     }
 }

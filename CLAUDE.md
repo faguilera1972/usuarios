@@ -53,9 +53,10 @@ Layered flow, each layer in its own package:
   - `UsuarioNotFoundException` → 404
   - `CorreoDuplicadoException` → 409
   - `CredencialesInvalidasException` → 401
-  - `MethodArgumentNotValidException` (request body), `ConstraintViolationException` (service/domain) and `HandlerMethodValidationException` (constraints on `@RequestParam`) → 400, with an `errores` map of field → message.
-  - `MissingServletRequestParameterException` → 400 without `errores`.
-  - Without these handlers Spring's default error body (not `ProblemDetail`) would be returned, so add a handler when introducing a new kind of request validation.
+  - Every 400 goes through `problemaDeValidacion` and has the same shape: `detail` = "La solicitud tiene N errores" and `errores`, a **list** of `{campo, mensaje}` (`exception/ErrorCampo`) containing *all* the problems at once, sorted by `campo` then `mensaje`. A field can appear several times (e.g. an empty `password` fails both `@NotBlank` and `@Size`).
+  - Handled sources: `MethodArgumentNotValidException` (request body), `ConstraintViolationException` (service/domain), `HandlerMethodValidationException` (`@RequestParam` constraints), `MissingServletRequestParameterException`, `MethodArgumentTypeMismatchException` (e.g. `/usuarios/abc`) and `HttpMessageNotReadableException` (missing or malformed JSON, reported as `campo: "cuerpo"`).
+  - 404, 409 and 401 (credentials) carry only `title`/`detail`, no `errores`.
+  - Without these handlers Spring's default error body (not `ProblemDetail`) would be returned, so route any new kind of request validation through `problemaDeValidacion`.
 
 ## Build gotchas
 
